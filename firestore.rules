@@ -1,0 +1,768 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.admin == true ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    function isMapList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isValidReliability(val) {
+      return val in ['SOURCE_VERIFIED', 'DERIVED', 'UNVERIFIED', 'MISSING', 'FAILED'];
+    }
+
+    // --- Validation Blueprints (Existing Core) ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'biometricRegistered', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'structuralRole', 'companyName', 'biometricRegistered', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 160
+        && data.role in ['admin', 'engineer', 'accountant']
+        && (!('structuralRole' in data) || data.structuralRole in ['structural_engineer', 'project_engineer', 'project_manager', 'administrator', 'readonly_reviewer'])
+        && (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 200))
+        && data.biometricRegistered is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'code', 'name', 'nameEn', 'category', 'projectType', 'status',
+          'approvedBudget', 'invoicedAmount', 'paidAmount', 'retentionPercentage',
+          'actualProgress', 'plannedProgress', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'serialNo', 'projectNumber', 'code', 'name', 'nameEn', 'category',
+          'regionGroup', 'projectType', 'status', 'municipalStatusLabel',
+          'ownerName', 'ownerPhone', 'ownerEmail', 'ownerNationalId',
+          'consultantOffice', 'consultantEngineer', 'consultantPhone', 'consultantLicenseNo',
+          'residentEngineer', 'engineerCardNo', 'contractorBranch', 'contractorLicenseNo',
+          'permitNumber', 'permitDate', 'permitExpiryDate', 'licensingAuthority', 'registryNotes',
+          'approvedBudget', 'invoicedAmount', 'paidAmount', 'retentionPercentage',
+          'actualProgress', 'plannedProgress',
+          'phases', 'paymentMilestones', 'documents', 'gisData',
+          'bimElements', 'bimCalibration', 'takeoffSheets', 'takeoffMeasurements',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && (!('serialNo' in data) || (data.serialNo is number && data.serialNo >= 0))
+        && (!('projectNumber' in data) || (data.projectNumber is string && data.projectNumber.size() <= 64))
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 200
+        && data.category is string && data.category.size() <= 100
+        && (!('regionGroup' in data) || (data.regionGroup is string && data.regionGroup.size() <= 160))
+        && data.projectType in ['villa', 'commercial_tower', 'residential_complex', 'warehouse', 'infrastructure', 'institutional']
+        && data.status in ['permitting', 'under_construction', 'suspended', 'completed']
+        && (!('municipalStatusLabel' in data) || (data.municipalStatusLabel is string && data.municipalStatusLabel.size() <= 64))
+        && (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 160))
+        && (!('ownerPhone' in data) || (data.ownerPhone is string && data.ownerPhone.size() <= 40))
+        && (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 160))
+        && (!('ownerNationalId' in data) || (data.ownerNationalId is string && data.ownerNationalId.size() <= 64))
+        && (!('consultantOffice' in data) || (data.consultantOffice is string && data.consultantOffice.size() <= 200))
+        && (!('consultantEngineer' in data) || (data.consultantEngineer is string && data.consultantEngineer.size() <= 160))
+        && (!('consultantPhone' in data) || (data.consultantPhone is string && data.consultantPhone.size() <= 40))
+        && (!('consultantLicenseNo' in data) || (data.consultantLicenseNo is string && data.consultantLicenseNo.size() <= 80))
+        && (!('residentEngineer' in data) || (data.residentEngineer is string && data.residentEngineer.size() <= 160))
+        && (!('engineerCardNo' in data) || (data.engineerCardNo is string && data.engineerCardNo.size() <= 64))
+        && (!('contractorBranch' in data) || (data.contractorBranch is string && data.contractorBranch.size() <= 160))
+        && (!('contractorLicenseNo' in data) || (data.contractorLicenseNo is string && data.contractorLicenseNo.size() <= 64))
+        && (!('permitNumber' in data) || (data.permitNumber is string && data.permitNumber.size() <= 80))
+        && (!('permitDate' in data) || (data.permitDate is string && data.permitDate.size() <= 40))
+        && (!('permitExpiryDate' in data) || (data.permitExpiryDate is string && data.permitExpiryDate.size() <= 40))
+        && (!('licensingAuthority' in data) || (data.licensingAuthority is string && data.licensingAuthority.size() <= 160))
+        && (!('registryNotes' in data) || (data.registryNotes is string && data.registryNotes.size() <= 500))
+        && data.approvedBudget is number && data.approvedBudget >= 0
+        && data.invoicedAmount is number && data.invoicedAmount >= 0
+        && data.paidAmount is number && data.paidAmount >= 0
+        && data.retentionPercentage is number && data.retentionPercentage >= 0 && data.retentionPercentage <= 100
+        && data.actualProgress is number && data.actualProgress >= 0 && data.actualProgress <= 100
+        && data.plannedProgress is number && data.plannedProgress >= 0 && data.plannedProgress <= 100
+        && (!('phases' in data) || isMapList(data.phases, 50))
+        && (!('paymentMilestones' in data) || isMapList(data.paymentMilestones, 50))
+        && (!('documents' in data) || isMapList(data.documents, 100))
+        && (!('gisData' in data) || data.gisData is map)
+        && (!('bimElements' in data) || isMapList(data.bimElements, 500))
+        && (!('bimCalibration' in data) || data.bimCalibration is map)
+        && (!('takeoffSheets' in data) || isMapList(data.takeoffSheets, 100))
+        && (!('takeoffMeasurements' in data) || isMapList(data.takeoffMeasurements, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'projectId', 'authority', 'transactionNumber',
+          'serviceName', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'projectId', 'authority', 'transactionNumber',
+          'serviceName', 'status', 'reviewEngineer', 'officialPortalUrl',
+          'submissionDate', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && data.authority in [
+          'sharjah_municipality', 'sewa', 'szhp', 'civil_defense',
+          'planning_survey', 'municipalities_affairs', 'sharjah_housing'
+        ]
+        && data.transactionNumber is string && data.transactionNumber.size() >= 1 && data.transactionNumber.size() <= 80
+        && data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 200
+        && data.status in ['approved', 'in_review', 'action_required', 'pending_inspection']
+        && (!('reviewEngineer' in data) || (data.reviewEngineer is string && data.reviewEngineer.size() <= 160))
+        && (!('officialPortalUrl' in data) || (data.officialPortalUrl is string && data.officialPortalUrl.size() <= 500))
+        && (!('submissionDate' in data) || (data.submissionDate is string && data.submissionDate.size() <= 40))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentManifest(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'projectId', 'fileName', 'mimeType', 'totalSize', 'chunkCount', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'projectId', 'fileName', 'mimeType', 'totalSize', 'chunkCount', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120
+        && data.totalSize is number && data.totalSize > 0 && data.totalSize <= 52428800
+        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 100
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDocumentChunk(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'manifestId', 'chunkIndex', 'data'])
+        && data.keys().hasOnly(['id', 'ownerId', 'manifestId', 'chunkIndex', 'data'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.manifestId)
+        && data.chunkIndex is number && data.chunkIndex >= 0 && data.chunkIndex < 100
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 900000;
+    }
+
+    // --- Validation Blueprints (Structural Intelligence Phase 1) ---
+    function isValidStructuralProject(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'bunyanProjectId', 'projectCode', 'name', 'nameEn',
+          'designCode', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'bunyanProjectId', 'projectCode', 'name', 'nameEn',
+          'designCode', 'activeModelId', 'activeRevisionId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.bunyanProjectId)
+        && data.projectCode is string && data.projectCode.size() >= 1 && data.projectCode.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 200
+        && data.designCode is string && data.designCode.size() <= 160
+        && (!('activeModelId' in data) || (data.activeModelId is string && data.activeModelId.size() <= 128))
+        && (!('activeRevisionId' in data) || (data.activeRevisionId is string && data.activeRevisionId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStructuralModel(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'projectId', 'modelName', 'sourceApplication',
+          'sourceApplicationVersion', 'originalUnits', 'normalizedUnits',
+          'activeRevisionId', 'dataProvenance', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'projectId', 'modelName', 'sourceApplication',
+          'sourceApplicationVersion', 'sourceFileReference', 'originalUnits',
+          'normalizedUnits', 'coordinateSystem', 'analysisRunStatus', 'designRunStatus',
+          'activeRevisionId', 'dataProvenance', 'storyCount', 'elementCount',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 200
+        && data.sourceApplication is string && data.sourceApplication.size() <= 64
+        && data.sourceApplicationVersion is string && data.sourceApplicationVersion.size() <= 64
+        && (!('sourceFileReference' in data) || (data.sourceFileReference is string && data.sourceFileReference.size() <= 400))
+        && data.originalUnits is string && data.originalUnits.size() <= 64
+        && data.normalizedUnits is string && data.normalizedUnits.size() <= 64
+        && (!('coordinateSystem' in data) || (data.coordinateSystem is string && data.coordinateSystem.size() <= 120))
+        && (!('analysisRunStatus' in data) || data.analysisRunStatus in ['NOT_RUN', 'PARTIAL', 'COMPLETE', 'UNKNOWN'])
+        && (!('designRunStatus' in data) || data.designRunStatus in ['NOT_RUN', 'COMPLETE', 'UNKNOWN'])
+        && isValidId(data.activeRevisionId)
+        && isValidReliability(data.dataProvenance)
+        && (!('storyCount' in data) || (data.storyCount is number && data.storyCount >= 0))
+        && (!('elementCount' in data) || (data.elementCount is number && data.elementCount >= 0))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStructuralImport(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'projectId', 'modelId', 'revisionId',
+          'sourceKind', 'status', 'sourceFileReference', 'sourceHash',
+          'initiatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'projectId', 'modelId', 'revisionId',
+          'sourceKind', 'status', 'sourceFileReference', 'sourceHash',
+          'initiatedBy', 'errorMessage', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && isValidId(data.modelId)
+        && isValidId(data.revisionId)
+        && data.sourceKind in ['ETABS_V20_LIVE_OAPI', 'ETABS_EXPORTED_TABLES']
+        && data.status in ['CHECKING_CONNECTION', 'EXTRACTING', 'VALIDATING', 'PREVIEW_READY', 'CONFIRMED', 'CANCELLED', 'FAILED']
+        && data.sourceFileReference is string && data.sourceFileReference.size() <= 400
+        && data.sourceHash is string && data.sourceHash.size() <= 128
+        && data.initiatedBy is string && data.initiatedBy.size() <= 200
+        && (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStructuralRevision(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'projectId', 'modelId', 'revisionNumber',
+          'revisionLabel', 'sourceKind', 'sourceHash', 'immutable', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'projectId', 'modelId', 'revisionNumber',
+          'revisionLabel', 'sourceKind', 'sourceHash', 'sourceFileReference',
+          'sourceApplicationVersion', 'importedBy', 'confirmedBy',
+          'immutable', 'summaryCounts', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && isValidId(data.modelId)
+        && data.revisionNumber is number && data.revisionNumber >= 1
+        && data.revisionLabel is string && data.revisionLabel.size() <= 40
+        && data.sourceKind in ['ETABS_V20_LIVE_OAPI', 'ETABS_EXPORTED_TABLES']
+        && data.sourceHash is string && data.sourceHash.size() <= 128
+        && (!('sourceFileReference' in data) || (data.sourceFileReference is string && data.sourceFileReference.size() <= 400))
+        && (!('sourceApplicationVersion' in data) || (data.sourceApplicationVersion is string && data.sourceApplicationVersion.size() <= 64))
+        && (!('importedBy' in data) || (data.importedBy is string && data.importedBy.size() <= 200))
+        && (!('confirmedBy' in data) || (data.confirmedBy is string && data.confirmedBy.size() <= 200))
+        && data.immutable == true
+        && (!('summaryCounts' in data) || data.summaryCounts is map)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStructuralElementBatch(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'projectId', 'revisionId', 'entityKind', 'items', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'projectId', 'revisionId', 'entityKind', 'items', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && isValidId(data.revisionId)
+        && data.entityKind is string && data.entityKind.size() >= 1 && data.entityKind.size() <= 64
+        && isMapList(data.items, 500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStructuralMaterialRecord(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'projectId', 'revisionId', 'name',
+          'materialType', 'originalEtabsObjectId', 'dataProvenance', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'projectId', 'revisionId', 'name',
+          'materialType', 'fcMpa', 'fyMpa', 'eModulusMpa', 'unitWeightKnM3',
+          'originalUnits', 'normalizedUnits', 'originalEtabsObjectId', 'dataProvenance', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && isValidId(data.revisionId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.materialType is string && data.materialType.size() <= 64
+        && data.originalEtabsObjectId is string && data.originalEtabsObjectId.size() <= 128
+        && isValidReliability(data.dataProvenance)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStructuralSectionRecord(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'projectId', 'revisionId', 'name',
+          'sectionFamily', 'originalEtabsObjectId', 'dataProvenance', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'projectId', 'revisionId', 'name',
+          'sectionFamily', 'shape', 'materialName', 'depthMm', 'widthMm',
+          'thicknessMm', 'originalUnits', 'normalizedUnits',
+          'originalEtabsObjectId', 'dataProvenance', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && isValidId(data.revisionId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.sectionFamily in ['frame', 'area', 'wall', 'slab']
+        && data.originalEtabsObjectId is string && data.originalEtabsObjectId.size() <= 128
+        && isValidReliability(data.dataProvenance)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStructuralResultRecord(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'projectId', 'revisionId', 'resultScope', 'dataProvenance', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'projectId', 'revisionId', 'resultScope', 'payload', 'dataProvenance', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && isValidId(data.revisionId)
+        && data.resultScope in ['analysis', 'design']
+        && isValidReliability(data.dataProvenance)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStructuralValidationRecord(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'projectId', 'revisionId', 'overallStatus', 'completenessScore', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'projectId', 'revisionId', 'overallStatus', 'completenessScore', 'reliabilityCounts', 'issues', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && isValidId(data.revisionId)
+        && data.overallStatus in ['PASSED', 'PASSED_WITH_WARNINGS', 'FAILED']
+        && data.completenessScore is number && data.completenessScore >= 0 && data.completenessScore <= 100
+        && (!('reliabilityCounts' in data) || data.reliabilityCounts is map)
+        && (!('issues' in data) || isMapList(data.issues, 200))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStructuralReportRecord(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'projectId', 'revisionId', 'overallValidationStatus',
+          'completenessScore', 'engineeringApprovalNote', 'generatedBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'projectId', 'revisionId', 'modelId', 'sourceKind',
+          'sourceApplicationVersion', 'sourceFileReference', 'overallValidationStatus',
+          'completenessScore', 'engineeringApprovalNote', 'reliabilityBreakdown',
+          'counts', 'generatedBy', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && isValidId(data.revisionId)
+        && data.overallValidationStatus in ['PASSED', 'PASSED_WITH_WARNINGS', 'FAILED']
+        && data.completenessScore is number && data.completenessScore >= 0 && data.completenessScore <= 100
+        && data.engineeringApprovalNote is string && data.engineeringApprovalNote.size() <= 500
+        && data.generatedBy is string && data.generatedBy.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules (Existing Core) ---
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list, write: if false;
+    }
+
+    match /test/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list, write: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role != 'admin'
+        && (!('structuralRole' in incoming()) || incoming().structuralRole != 'administrator')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && (!('structuralRole' in incoming()) || incoming().structuralRole != 'administrator')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'companyName', 'biometricRegistered', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && isValidId(projectId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == projectId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId)
+            && existing().status != 'completed'
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'serialNo', 'projectNumber', 'code', 'name', 'nameEn', 'category',
+                'regionGroup', 'projectType', 'status', 'municipalStatusLabel',
+                'ownerName', 'ownerPhone', 'ownerEmail', 'ownerNationalId',
+                'consultantOffice', 'consultantEngineer', 'consultantPhone', 'consultantLicenseNo',
+                'residentEngineer', 'engineerCardNo', 'contractorBranch', 'contractorLicenseNo',
+                'permitNumber', 'permitDate', 'permitExpiryDate', 'licensingAuthority', 'registryNotes',
+                'approvedBudget', 'invoicedAmount', 'paidAmount', 'retentionPercentage',
+                'actualProgress', 'plannedProgress',
+                'phases', 'paymentMilestones', 'documents', 'gisData',
+                'updatedAt'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'bimElements', 'bimCalibration', 'updatedAt'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'takeoffSheets', 'takeoffMeasurements', 'updatedAt'
+              ])
+            )
+          )
+        );
+      allow delete: if isVerified() && isValidId(projectId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /government_transactions/{transactionId} {
+      allow get: if isSignedIn() && isValidId(transactionId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == transactionId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+        && (
+          get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if isVerified() && isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId)
+            && existing().status != 'approved'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'authority', 'transactionNumber', 'serviceName', 'status',
+              'reviewEngineer', 'officialPortalUrl', 'submissionDate', 'notes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(transactionId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /document_manifests/{manifestId} {
+      allow get: if isSignedIn() && isValidId(manifestId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(manifestId)
+        && isValidDocumentManifest(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == manifestId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+        && (
+          get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(manifestId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    match /document_chunks/{chunkId} {
+      allow get: if isSignedIn() && isValidId(chunkId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(chunkId)
+        && isValidDocumentChunk(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == chunkId
+        && exists(/databases/$(database)/documents/document_manifests/$(incoming().manifestId))
+        && (
+          get(/databases/$(database)/documents/document_manifests/$(incoming().manifestId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(chunkId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // --- Collection Rules (Structural Intelligence Suite Phase 1) ---
+    match /structuralProjects/{structuralProjectId} {
+      allow get: if isSignedIn() && isValidId(structuralProjectId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(structuralProjectId)
+        && isValidStructuralProject(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == structuralProjectId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/projects/$(incoming().bunyanProjectId))
+        && (
+          get(/databases/$(database)/documents/projects/$(incoming().bunyanProjectId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if isVerified() && isValidId(structuralProjectId)
+        && isValidStructuralProject(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().bunyanProjectId == existing().bunyanProjectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'designCode', 'activeModelId', 'activeRevisionId', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(structuralProjectId);
+    }
+
+    match /structuralModels/{modelId} {
+      allow get: if isSignedIn() && isValidId(modelId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(modelId)
+        && isValidStructuralModel(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == modelId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/structuralProjects/$(incoming().projectId))
+        && (
+          get(/databases/$(database)/documents/structuralProjects/$(incoming().projectId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if isVerified() && isValidId(modelId)
+        && isValidStructuralModel(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().projectId == existing().projectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'activeRevisionId', 'storyCount', 'elementCount', 'analysisRunStatus', 'designRunStatus', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(modelId);
+    }
+
+    match /structuralImports/{importId} {
+      allow get: if isSignedIn() && isValidId(importId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(importId)
+        && isValidStructuralImport(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == importId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/structuralProjects/$(incoming().projectId))
+        && (
+          get(/databases/$(database)/documents/structuralProjects/$(incoming().projectId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if isVerified() && isValidId(importId)
+        && isValidStructuralImport(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().projectId == existing().projectId
+        && incoming().modelId == existing().modelId
+        && incoming().revisionId == existing().revisionId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerId)
+            && !(existing().status in ['CONFIRMED', 'CANCELLED'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'errorMessage', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(importId);
+    }
+
+    match /structuralRevisions/{revisionId} {
+      allow get: if isSignedIn() && isValidId(revisionId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(revisionId)
+        && isValidStructuralRevision(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == revisionId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/structuralProjects/$(incoming().projectId))
+        && (
+          get(/databases/$(database)/documents/structuralProjects/$(incoming().projectId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(revisionId);
+    }
+
+    match /structuralElements/{elementDocId} {
+      allow get: if isSignedIn() && isValidId(elementDocId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(elementDocId)
+        && isValidStructuralElementBatch(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == elementDocId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/structuralRevisions/$(incoming().revisionId))
+        && (
+          get(/databases/$(database)/documents/structuralRevisions/$(incoming().revisionId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(elementDocId);
+    }
+
+    match /structuralMaterials/{materialId} {
+      allow get: if isSignedIn() && isValidId(materialId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(materialId)
+        && isValidStructuralMaterialRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == materialId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/structuralRevisions/$(incoming().revisionId))
+        && (
+          get(/databases/$(database)/documents/structuralRevisions/$(incoming().revisionId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(materialId);
+    }
+
+    match /structuralSections/{sectionId} {
+      allow get: if isSignedIn() && isValidId(sectionId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(sectionId)
+        && isValidStructuralSectionRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == sectionId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/structuralRevisions/$(incoming().revisionId))
+        && (
+          get(/databases/$(database)/documents/structuralRevisions/$(incoming().revisionId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(sectionId);
+    }
+
+    match /structuralResults/{resultId} {
+      allow get: if isSignedIn() && isValidId(resultId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(resultId)
+        && isValidStructuralResultRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == resultId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/structuralRevisions/$(incoming().revisionId))
+        && (
+          get(/databases/$(database)/documents/structuralRevisions/$(incoming().revisionId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(resultId);
+    }
+
+    match /structuralValidations/{validationId} {
+      allow get: if isSignedIn() && isValidId(validationId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(validationId)
+        && isValidStructuralValidationRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == validationId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/structuralRevisions/$(incoming().revisionId))
+        && (
+          get(/databases/$(database)/documents/structuralRevisions/$(incoming().revisionId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(validationId);
+    }
+
+    match /structuralReports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(reportId)
+        && isValidStructuralReportRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().id == reportId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/structuralRevisions/$(incoming().revisionId))
+        && (
+          get(/databases/$(database)/documents/structuralRevisions/$(incoming().revisionId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+  }
+}

@@ -1,0 +1,317 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated engineer, accountant, or administrator profile with biometric enrollment flag and company metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "engineer", "accountant"],
+          "maxLength": 32
+        },
+        "companyName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "biometricRegistered": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "biometricRegistered", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "UAE construction project record containing permitting, financials in AED, phases, GIS plot boundaries, 5D BIM elements, and PDF takeoff sheets/measurements.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "serialNo": { "type": "number" },
+        "projectNumber": { "type": "string", "maxLength": 64 },
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "nameEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "regionGroup": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "projectType": {
+          "type": "string",
+          "enum": ["villa", "commercial_tower", "residential_complex", "warehouse", "infrastructure", "institutional"],
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["permitting", "under_construction", "suspended", "completed"],
+          "maxLength": 40
+        },
+        "municipalStatusLabel": { "type": "string", "maxLength": 64 },
+        "ownerName": { "type": "string", "maxLength": 160 },
+        "ownerPhone": { "type": "string", "maxLength": 40 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "ownerNationalId": { "type": "string", "maxLength": 64 },
+        "consultantOffice": { "type": "string", "maxLength": 200 },
+        "consultantEngineer": { "type": "string", "maxLength": 160 },
+        "consultantPhone": { "type": "string", "maxLength": 40 },
+        "consultantLicenseNo": { "type": "string", "maxLength": 80 },
+        "residentEngineer": { "type": "string", "maxLength": 160 },
+        "engineerCardNo": { "type": "string", "maxLength": 64 },
+        "contractorBranch": { "type": "string", "maxLength": 160 },
+        "contractorLicenseNo": { "type": "string", "maxLength": 64 },
+        "permitNumber": { "type": "string", "maxLength": 80 },
+        "permitDate": { "type": "string", "maxLength": 40 },
+        "permitExpiryDate": { "type": "string", "maxLength": 40 },
+        "licensingAuthority": { "type": "string", "maxLength": 160 },
+        "registryNotes": { "type": "string", "maxLength": 500 },
+        "approvedBudget": { "type": "number" },
+        "invoicedAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "retentionPercentage": { "type": "number" },
+        "actualProgress": { "type": "number" },
+        "plannedProgress": { "type": "number" },
+        "phases": { "type": "array" },
+        "paymentMilestones": { "type": "array" },
+        "documents": { "type": "array" },
+        "gisData": { "type": "object" },
+        "bimElements": { "type": "array" },
+        "bimCalibration": { "type": "object" },
+        "takeoffSheets": { "type": "array" },
+        "takeoffMeasurements": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "code",
+        "name",
+        "nameEn",
+        "category",
+        "projectType",
+        "status",
+        "approvedBudget",
+        "invoicedAmount",
+        "paidAmount",
+        "retentionPercentage",
+        "actualProgress",
+        "plannedProgress",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GovernmentTransaction": {
+      "title": "GovernmentTransaction",
+      "description": "UAE / Sharjah municipal authority permitting and inspection transaction linked to a project.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authority": {
+          "type": "string",
+          "enum": [
+            "sharjah_municipality",
+            "sewa",
+            "szhp",
+            "civil_defense",
+            "planning_survey",
+            "municipalities_affairs",
+            "sharjah_housing"
+          ],
+          "maxLength": 64
+        },
+        "transactionNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "serviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["approved", "in_review", "action_required", "pending_inspection"],
+          "maxLength": 40
+        },
+        "reviewEngineer": { "type": "string", "maxLength": 160 },
+        "officialPortalUrl": { "type": "string", "maxLength": 500 },
+        "submissionDate": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "projectId",
+        "authority",
+        "transactionNumber",
+        "serviceName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DocumentManifest": {
+      "title": "DocumentManifest",
+      "description": "Metadata manifest for chunked binary engineering PDFs or drawings stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "totalSize": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "projectId", "fileName", "mimeType", "totalSize", "chunkCount", "createdAt"]
+    },
+    "DocumentChunk": {
+      "title": "DocumentChunk",
+      "description": "Single 800KB base64 slice of an engineering drawing binary linked to a DocumentManifest.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "manifestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkIndex": { "type": "number" },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 900000
+        }
+      },
+      "required": ["id", "ownerId", "manifestId", "chunkIndex", "data"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles containing role and biometric flag."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Construction projects with GIS, 5D BIM, and PDF Takeoff data."
+    },
+    "/government_transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/GovernmentTransaction" },
+      "description": "Sharjah Municipality and federal authority permitting transactions."
+    },
+    "/document_manifests/{manifestId}": {
+      "schema": { "$ref": "#/entities/DocumentManifest" },
+      "description": "Manifests for chunked binary PDF/drawing uploads."
+    },
+    "/document_chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/DocumentChunk" },
+      "description": "800KB base64 binary chunks linked to document_manifests."
+    }
+  }
+}

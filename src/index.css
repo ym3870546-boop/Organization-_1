@@ -1,0 +1,197 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-display: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+    /* Semantic Design Tokens */
+    --bg-canvas: #f4f7fb;
+    --bg-surface: #ffffff;
+    --bg-surface-subtle: #f8fafc;
+    --border-hairline: rgba(15, 23, 42, 0.11);
+    --accent-cyan: #0284c7;
+    --accent-gold: #b45309;
+
+    /* Holographic Digital Twin Tokens */
+    --bunyan-space-navy: #050B18;
+    --bunyan-dark-bg: #080F1F;
+    --bunyan-panel-bg: #101B30;
+    --bunyan-neon-cyan: #00F0FF;
+    --bunyan-electric-blue: #1677FF;
+    --bunyan-gold: #D6A64F;
+    --bunyan-neon-green: #00E5A8;
+    --bunyan-warning: #FF9D42;
+    --bunyan-danger: #FF405C;
+  }
+
+  .dark {
+    --bg-canvas: #050B18;
+    --bg-surface: #080F1F;
+    --bg-surface-subtle: #101B30;
+    --border-hairline: rgba(0, 240, 255, 0.16);
+    --accent-cyan: #00F0FF;
+    --accent-gold: #D6A64F;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Futuristic Cyber Grid & Holographic Surfaces */
+.holo-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(0, 240, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 240, 255, 0.04) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.dark .holo-workspace-bg {
+  background-color: #050B18;
+  background-image:
+    radial-gradient(ellipse 75% 50% at 85% 0%, rgba(22, 119, 255, 0.14), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 10% 100%, rgba(0, 240, 255, 0.09), transparent 55%),
+    linear-gradient(to right, rgba(0, 240, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 240, 255, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+}
+
+.holo-glass {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.dark .holo-glass {
+  background: rgba(16, 27, 48, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.holo-card {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: 0 8px 28px -12px rgba(15, 23, 42, 0.12);
+}
+
+.dark .holo-card {
+  background: linear-gradient(155deg, rgba(16, 27, 48, 0.86), rgba(8, 15, 31, 0.92));
+  border: 1px solid rgba(0, 240, 255, 0.16);
+  box-shadow:
+    0 12px 36px -14px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.dark .holo-card-glow:hover {
+  border-color: rgba(0, 240, 255, 0.4);
+  box-shadow:
+    0 14px 40px -14px rgba(0, 240, 255, 0.18),
+    inset 0 1px 0 rgba(0, 240, 255, 0.12);
+}
+
+/* Subtle HUD Scanner Sweep */
+@keyframes holo-scan {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(420%);
+    opacity: 0;
+  }
+}
+
+.holo-scan-line {
+  animation: holo-scan 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holo-scan-line {
+    animation: none;
+    display: none;
+  }
+}
+
+/* Custom sleek engineering scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 3px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(0, 240, 255, 0.22);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 240, 255, 0.55);
+}
+
+.bunyan-silver-text {
+  background: linear-gradient(135deg, #f8fafc 0%, #cbd5e1 48%, #94a3b8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .holo-card,
+  .holo-glass {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+  .bunyan-silver-text {
+    background: none !important;
+    -webkit-background-clip: initial !important;
+    background-clip: initial !important;
+    color: #0f172a !important;
+  }
+}

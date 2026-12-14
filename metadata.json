@@ -1,0 +1,6 @@
+{
+  "name": "Bunyan Core System | منصة بنيان",
+  "description": "Enterprise Engineering, Construction Management, 5D BIM, Engineering PDF Takeoff, and GIS Web Platform tailored for UAE and Sharjah Municipality standards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
